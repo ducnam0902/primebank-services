@@ -32,6 +32,8 @@ export const ErrorCode = {
 
   // Account
   ACCOUNT_NOT_FOUND: 'ACCOUNT_NOT_FOUND',
+  ACCOUNT_NOT_ACTIVE: 'ACCOUNT_NOT_ACTIVE',
+  INSUFFICIENT_FUNDS: 'ACCOUNT_INSUFFICIENT_FUNDS',
 } as const;
 
 export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];
