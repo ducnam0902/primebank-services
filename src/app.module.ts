@@ -21,6 +21,7 @@ import { UsersModule } from './users/users.module';
 import { CustomersModule } from './customers/customers.module';
 import { AccountsModule } from './accounts/accounts.module';
 import { UserThrottlerGuard } from './common/guards/user-throttler.guard';
+import { AdminModule } from './admin/admin.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { UserThrottlerGuard } from './common/guards/user-throttler.guard';
     UsersModule,
     CustomersModule,
     AccountsModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [

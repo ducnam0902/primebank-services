@@ -2,8 +2,10 @@ import { PrismaService } from '@/database/prisma.service';
 import { Prisma } from '@/generated/prisma/client';
 import { Injectable } from '@nestjs/common';
 import {
+  ACCOUNT_FOR_DEPOSIT,
   ACCOUNT_LOOKUP_SELECT,
   ACCOUNT_SELECT,
+  AccountForDeposit,
   AccountLookupSelected,
   AccountSelected,
 } from './accounts.select';
@@ -53,6 +55,15 @@ export class AccountRepository {
     return this.prisma.account.findUnique({
       where: { accountNumber },
       select: ACCOUNT_LOOKUP_SELECT,
+    });
+  }
+
+  async findForDeposit(
+    accountNumber: string,
+  ): Promise<AccountForDeposit | null> {
+    return this.prisma.account.findUnique({
+      where: { accountNumber },
+      select: ACCOUNT_FOR_DEPOSIT,
     });
   }
 }

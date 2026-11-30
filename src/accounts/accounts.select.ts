@@ -29,3 +29,17 @@ export const ACCOUNT_LOOKUP_SELECT = {
 export type AccountLookupSelected = Prisma.AccountGetPayload<{
   select: typeof ACCOUNT_LOOKUP_SELECT;
 }>;
+
+export const ACCOUNT_FOR_DEPOSIT = {
+  id: true,
+  accountNumber: true,
+  customer: {
+    select: {
+      userId: true,
+    },
+  },
+};
+
+export type AccountForDeposit = Prisma.AccountGetPayload<{
+  select: typeof ACCOUNT_FOR_DEPOSIT;
+}>;

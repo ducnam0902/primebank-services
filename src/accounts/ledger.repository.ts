@@ -45,4 +45,11 @@ export class LedgerRepository {
   ): Promise<LedgerEntrySelected> {
     return tx.ledgerEntry.create({ data, select: LEDGER_ENTRY_SELECT });
   }
+
+  findByIdempotencyKey(key: string): Promise<LedgerEntrySelected | null> {
+    return this.prisma.ledgerEntry.findUnique({
+      where: { idempotencyKey: key },
+      select: LEDGER_ENTRY_SELECT,
+    });
+  }
 }
