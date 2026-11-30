@@ -48,4 +48,8 @@ export class LedgerService {
       balanceAfter: newBalance,
     });
   }
+
+  async findByIdempotencyKey(key: string): Promise<LedgerEntrySelected | null> {
+    return this.ledgerRepository.findByIdempotencyKey(key);
+  }
 }

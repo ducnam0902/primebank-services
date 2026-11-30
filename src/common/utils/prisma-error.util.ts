@@ -1,3 +1,5 @@
+import { Prisma } from '@/generated/prisma/client';
+
 export interface PrismaKnownError {
   code: string;
   meta?: Record<string, unknown>;
@@ -44,4 +46,12 @@ export function getUniqueConstraintFields(e: PrismaKnownError): string[] {
   if (Array.isArray(target)) return target as string[];
   if (typeof target === 'string') return [target];
   return [];
+}
+
+export function isIdempotencyKeyConflict(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002' &&
+    getUniqueConstraintFields(error).includes('idempotency_key')
+  );
 }
