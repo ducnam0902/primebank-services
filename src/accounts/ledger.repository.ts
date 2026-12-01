@@ -10,6 +10,13 @@ interface AccountLockResult {
   status: AccountStatus;
 }
 
+export interface StatementRows {
+  total: number;
+  entries: LedgerEntrySelected[];
+  openingBalance: Prisma.Decimal;
+  closingBalance: Prisma.Decimal;
+}
+
 @Injectable()
 export class LedgerRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -51,5 +58,52 @@ export class LedgerRepository {
       where: { idempotencyKey: key },
       select: LEDGER_ENTRY_SELECT,
     });
+  }
+
+  async findStatement(
+    accountId: string,
+    start: Date,
+    endExclusive: Date,
+    page: { skip: number; take: number },
+  ): Promise<StatementRows> {
+    const inPeriod = {
+      accountId,
+      createdAt: { gte: start, lt: endExclusive },
+    } satisfies Prisma.LedgerEntryWhereInput;
+    const latestFirst = [
+      { createdAt: 'desc' },
+      { id: 'desc' },
+    ] satisfies Prisma.LedgerEntryOrderByWithRelationInput[];
+
+    const [total, entries, opening, closing] = await this.prisma.$transaction(
+      [
+        this.prisma.ledgerEntry.count({ where: inPeriod }),
+        this.prisma.ledgerEntry.findMany({
+          where: inPeriod,
+          orderBy: latestFirst,
+          skip: page.skip,
+          take: page.take,
+          select: LEDGER_ENTRY_SELECT,
+        }),
+        this.prisma.ledgerEntry.findFirst({
+          where: { accountId, createdAt: { lt: start } },
+          orderBy: latestFirst,
+          select: { balanceAfter: true },
+        }),
+        this.prisma.ledgerEntry.findFirst({
+          where: { accountId, createdAt: { lt: endExclusive } },
+          orderBy: latestFirst,
+          select: { balanceAfter: true },
+        }),
+      ],
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+
+    return {
+      total,
+      entries,
+      openingBalance: opening?.balanceAfter ?? new Prisma.Decimal(0),
+      closingBalance: closing?.balanceAfter ?? new Prisma.Decimal(0),
+    };
   }
 }

@@ -1,10 +1,11 @@
+import { PageParams } from '@/accounts/dto/statement-query.dto';
 import { PaginationQueryDto } from '../dto/pagination-query.dto';
 import {
   PaginatedResult,
   PaginationMeta,
 } from '../interfaces/paginated-result.interface';
 
-export function getPrismaPagination(query: PaginationQueryDto) {
+export function getPrismaPagination(query: PageParams) {
   return {
     skip: (query.page - 1) * query.limit,
     take: query.limit,
@@ -12,7 +13,7 @@ export function getPrismaPagination(query: PaginationQueryDto) {
 }
 
 export function buildPaginationMeta(
-  query: PaginationQueryDto,
+  query: PageParams,
   total: number,
 ): PaginationMeta {
   const totalPages = Math.ceil(total / query.limit);

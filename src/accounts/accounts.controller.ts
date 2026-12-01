@@ -1,4 +1,4 @@
-import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { AccountResponseDto } from './dto/account-response.dto';
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
@@ -9,7 +9,8 @@ import { Role } from '@/generated/prisma/enums';
 import { AccountLookupResponseDto } from './dto/account-lookup-response.dto';
 import { LookupAccountParamsDto } from './dto/lookup-account-params.dto';
 import { Throttle } from '@nestjs/throttler';
-
+import { StatementQueryDto } from './dto/statement-query.dto';
+import { StatementResponseDto } from './dto/statement-response.dto';
 @Controller('accounts')
 export class AccountsController {
   constructor(private readonly accountsService: AccountsService) {}
@@ -47,5 +48,18 @@ export class AccountsController {
     @Param() { accountNumber }: LookupAccountParamsDto,
   ): Promise<AccountLookupResponseDto> {
     return this.accountsService.lookupAccount(accountNumber);
+  }
+
+  @Get(':id/statement')
+  @Roles(Role.CUSTOMER)
+  @ApiOperation({ summary: 'Get account statement' })
+  @ApiSuccessResponse(StatementResponseDto)
+  @ApiBearerAuth('access-token')
+  statement(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Query() query: StatementQueryDto,
+    @CurrentUser('id') userId: string,
+  ): Promise<StatementResponseDto> {
+    return this.accountsService.getStatement(id, userId, query);
   }
 }
