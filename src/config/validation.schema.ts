@@ -26,4 +26,7 @@ export const validationSchema = Joi.object({
   OTP_HMAC_SECRET: Joi.string().min(32).required(),
   LOGIN_MAX_FAILED_ATTEMPTS: Joi.number().default(5),
   LOGIN_LOCK_MINUTES: Joi.number().default(15),
+
+  OTP_TRANSFER_MAX_PER_TRANSFER: Joi.number().integer().min(1).default(3),
+  OTP_TRANSFER_MAX_PER_HOUR: Joi.number().integer().min(1).default(20),
 });

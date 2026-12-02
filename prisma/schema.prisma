@@ -27,6 +27,7 @@ enum Role {
 enum OtpPurpose {
   EMAIL_VERIFICATION
   PASSWORD_RESET
+  TRANSFER_CONFIRMATION
 }
 
 enum AccountType {
@@ -142,6 +143,7 @@ model Transfer {
   fromAccount   Account       @relation("OutgoingTransfers", fields: [fromAccountId], references: [id], onDelete: Restrict)
   toAccount     Account       @relation("IncomingTransfers", fields: [toAccountId], references: [id], onDelete: Restrict)
   ledgerEntries LedgerEntry[]
+  otps          Otp[]
 
   @@index([fromAccountId])
   @@index([toAccountId])
@@ -181,9 +183,12 @@ model Otp {
   invalidatedAt DateTime?  @map("invalidated_at") @db.Timestamptz(3)
   createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  transferId    String?    @map("transfer_id") @db.Uuid
+  transfer      Transfer?  @relation(fields: [transferId], references: [id], onDelete: Restrict)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, purpose])
+  @@index([transferId])
   @@map("otps")
 }
