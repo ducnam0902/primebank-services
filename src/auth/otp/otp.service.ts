@@ -19,6 +19,15 @@ export type IssueOtpResult =
       retryAfterSeconds: number;
     };
 
+export type IssueTransferOtpResult =
+  | { issued: true; otp: Otp; code: string }
+  | {
+      issued: false;
+      reason: 'COOLDOWN' | 'HOURLY_LIMIT';
+      retryAfterSeconds: number;
+    }
+  | { issued: false; reason: 'TRANSFER_LIMIT' };
+
 @Injectable()
 export class OtpServices {
   constructor(
@@ -55,6 +64,7 @@ export class OtpServices {
     verificationId: string,
     purpose: OtpPurpose,
     code: string,
+    transferId: string | null = null,
   ): Promise<Prisma.OtpGetPayload<{ include: { user: true } }>> {
     const maxAttempts: number = this.otpCfg.otpMaxAttempts;
     let otp: Prisma.OtpGetPayload<{ include: { user: true } }>;
@@ -64,6 +74,7 @@ export class OtpServices {
         where: {
           id: verificationId,
           purpose,
+          transferId,
           consumedAt: null,
           invalidatedAt: null,
           expiresAt: {
@@ -102,7 +113,7 @@ export class OtpServices {
 
   async issue(
     userId: string,
-    purpose: OtpPurpose,
+    purpose: Exclude<OtpPurpose, 'TRANSFER_CONFIRMATION'>,
     tx: Prisma.TransactionClient,
   ): Promise<IssueOtpResult> {
     await this.usersService.lockForUpdate(userId, tx);
@@ -200,5 +211,78 @@ export class OtpServices {
     });
 
     return consumed.count === 1;
+  }
+
+  async issueTransferOtp(
+    userId: string,
+    transferId: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<IssueTransferOtpResult> {
+    await this.usersService.lockForUpdate(userId, tx);
+    const now = Date.now();
+    const purpose = OtpPurpose.TRANSFER_CONFIRMATION;
+
+    const forTransfer = await tx.otp.findMany({
+      where: { userId, transferId, purpose },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    });
+    if (forTransfer.length >= this.otpCfg.otpTransferMaxPerTransfer) {
+      return { issued: false, reason: 'TRANSFER_LIMIT' };
+    }
+
+    if (forTransfer[0]) {
+      const waitMs =
+        forTransfer[0].createdAt.getTime() +
+        this.otpCfg.otpResendCooldownSeconds * 1000 -
+        now;
+      if (waitMs > 0) {
+        return {
+          issued: false,
+          reason: 'COOLDOWN',
+          retryAfterSeconds: Math.ceil(waitMs / 1000),
+        };
+      }
+    }
+
+    const max = this.otpCfg.otpTransferMaxPerHour;
+    const lastHour = await tx.otp.findMany({
+      where: { userId, purpose, createdAt: { gte: new Date(now - 3_600_000) } },
+      orderBy: { createdAt: 'desc' },
+      take: max,
+      select: { createdAt: true },
+    });
+    if (lastHour.length >= max) {
+      const freeAt = lastHour[max - 1].createdAt.getTime() + 3_600_000;
+      return {
+        issued: false,
+        reason: 'HOURLY_LIMIT',
+        retryAfterSeconds: Math.ceil((freeAt - now) / 1000),
+      };
+    }
+
+    await tx.otp.updateMany({
+      where: {
+        userId,
+        transferId,
+        purpose,
+        consumedAt: null,
+        invalidatedAt: null,
+      },
+      data: { invalidatedAt: new Date(now) },
+    });
+
+    const code = generateOtp();
+    const otp = await tx.otp.create({
+      data: {
+        userId,
+        transferId,
+        purpose,
+        otpHash: hashOtp(code, this.otpCfg.otpHmacSecret),
+        expiresAt: new Date(now + this.otpCfg.otpTtlSeconds * 1000),
+        attemptCount: 0,
+      },
+    });
+    return { issued: true, otp, code };
   }
 }

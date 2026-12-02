@@ -27,6 +27,7 @@ export class PrismaService
       max: 10, // pool size
       connectionTimeoutMillis: 5_000, // fail clearly instead of hanging forever
       idleTimeoutMillis: 30_000, // keep warm connections longer (pg default is 10s)
+      options: '-c timezone=UTC',
     });
 
     super({
@@ -46,6 +47,12 @@ export class PrismaService
   async onModuleInit(): Promise<void> {
     await this.$connect();
     this.logger.log('Database connected');
+    const [{ TimeZone }] = await this.$queryRaw<
+      { TimeZone: string }[]
+    >`SHOW TimeZone`;
+    if (TimeZone !== 'UTC') {
+      throw new Error(`Database session timezone must be UTC, got ${TimeZone}`);
+    }
   }
 
   async onModuleDestroy(): Promise<void> {

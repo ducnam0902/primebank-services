@@ -9,10 +9,10 @@ import { DatabaseModule } from '../database/database.module';
 import { EmailModule } from '../email/email.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { OtpServices } from './otp/otp.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { TokenService } from './token/token.service';
 import { AccountsModule } from '@/accounts/accounts.module';
+import { OtpModule } from './otp/otp.module';
 
 @Module({
   imports: [
@@ -25,6 +25,7 @@ import { AccountsModule } from '@/accounts/accounts.module';
     ConfigModule.forFeature(otpConfig),
     ConfigModule.forFeature(authConfig),
     PassportModule,
+    OtpModule,
     JwtModule.registerAsync({
       imports: [ConfigModule.forFeature(jwtConfig)],
       inject: [jwtConfig.KEY],
@@ -37,6 +38,6 @@ import { AccountsModule } from '@/accounts/accounts.module';
     }),
   ],
   controllers: [AuthController],
-  providers: [Logger, AuthService, JwtStrategy, OtpServices, TokenService],
+  providers: [Logger, AuthService, JwtStrategy, TokenService],
 })
 export class AuthModule {}
