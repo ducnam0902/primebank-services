@@ -5,7 +5,10 @@ import {
   PaginationMeta,
 } from '../interfaces/paginated-result.interface';
 
-export function getPrismaPagination(query: PageParams) {
+export function getPrismaPagination(query: PageParams): {
+  skip: number;
+  take: number;
+} {
   return {
     skip: (query.page - 1) * query.limit,
     take: query.limit,

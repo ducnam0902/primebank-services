@@ -292,4 +292,21 @@ export class OtpServices {
       orderBy: { createdAt: 'desc' },
     });
   }
+
+  async isTransferOtpExhausted(transferId: string): Promise<boolean> {
+    const purpose = OtpPurpose.TRANSFER_CONFIRMATION;
+    const [total, usable] = await Promise.all([
+      this.prisma.otp.count({ where: { transferId, purpose } }),
+      this.prisma.otp.count({
+        where: {
+          transferId,
+          purpose,
+          consumedAt: null,
+          invalidatedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+      }),
+    ]);
+    return total >= this.otpCfg.otpTransferMaxPerTransfer && usable === 0;
+  }
 }
