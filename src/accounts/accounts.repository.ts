@@ -77,4 +77,8 @@ export class AccountRepository {
       select: ACCOUNT_FOR_TRANSFER,
     });
   }
+
+  async lockForUpdate(tx: Prisma.TransactionClient, id: string): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM accounts WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
+  }
 }

@@ -177,4 +177,27 @@ export class TransferRepository {
     });
     return e?.balanceAfter ?? null;
   }
+
+  async sumOutgoingForDay(
+    tx: Prisma.TransactionClient,
+    fromAccountId: string,
+    day: { start: Date; endExclusive: Date },
+    now: Date,
+  ): Promise<Prisma.Decimal> {
+    const result = await tx.transfer.aggregate({
+      _sum: { amount: true },
+      where: {
+        fromAccountId,
+        createdAt: { gte: day.start, lt: day.endExclusive },
+        OR: [
+          { status: TransferStatus.COMPLETED },
+          {
+            status: TransferStatus.PENDING,
+            createdAt: { gt: pendingCutoff(now) },
+          },
+        ],
+      },
+    });
+    return result._sum.amount ?? new Prisma.Decimal(0);
+  }
 }
