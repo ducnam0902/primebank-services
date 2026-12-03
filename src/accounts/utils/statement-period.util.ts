@@ -66,3 +66,11 @@ export function resolveDateRange(
   }
   return { start, endExclusive };
 }
+
+export function currentVnDayRange(now: Date = new Date()): {
+  start: Date;
+  endExclusive: Date;
+} {
+  const start = startOfVnDay(toVnDateString(now));
+  return { start, endExclusive: addDays(start, 1) };
+}

@@ -43,7 +43,10 @@ import {
 } from './utils/transfers.mapper';
 import { IdempotencyKeyReused } from '@/common/exceptions/account/idempotency-key-reused.exception';
 import { TransferExpired } from '@/common/exceptions/transfer/transfer-expired.exception';
-import { PENDING_TRANSFER_TTL_MINUTES } from './constants/transfer.constant';
+import {
+  DAILY_TRANSFER_LIMIT,
+  PENDING_TRANSFER_TTL_MINUTES,
+} from './constants/transfer.constant';
 import { InvalidOrExpiredCode } from '@/common/exceptions/otp/invalid-or-expired-code.exception';
 import { OtpAttemptsExceeded } from '@/common/exceptions/otp/otp-attempts-exceeded.exception';
 import { ConfirmTransferDto } from './dto/confirm-transfer.dto';
@@ -61,7 +64,11 @@ import {
 } from '@/common/utils/pagination.util';
 import { ListTransfersQueryDto } from './dto/list-transfers-query.dto';
 import { PaginatedResult } from '@/common/interfaces/paginated-result.interface';
-import { resolveDateRange } from '@/accounts/utils/statement-period.util';
+import {
+  currentVnDayRange,
+  resolveDateRange,
+} from '@/accounts/utils/statement-period.util';
+import { TransferDailyLimitExceeded } from '@/common/exceptions/transfer/transfer-daily-limit-exceeded.exception';
 export interface ExecutedTransfer {
   transfer: TransferSelected;
   debitEntry: LedgerEntrySelected;
@@ -156,6 +163,9 @@ export class TransfersService {
     };
     try {
       created = await this.prisma.$transaction(async (tx) => {
+        await this.accountRepository.lockForUpdate(tx, fromAccount.id);
+        await this.assertWithinDailyLimit(tx, fromAccount.id, amount);
+
         const sequence =
           await this.transferRepository.nextReferenceSequence(tx);
         const transfer = await this.transferRepository.create(tx, {
@@ -463,5 +473,30 @@ export class TransfersService {
           )
         : null;
     return toTransferDetail(transfer, own, balanceAfter, new Date());
+  }
+
+  private async assertWithinDailyLimit(
+    tx: Prisma.TransactionClient,
+    accountId: string,
+    amount: Prisma.Decimal,
+  ): Promise<void> {
+    const now = new Date();
+    const used = await this.transferRepository.sumOutgoingForDay(
+      tx,
+      accountId,
+      currentVnDayRange(now),
+      now,
+    );
+    const limit = new Prisma.Decimal(DAILY_TRANSFER_LIMIT);
+    if (used.plus(amount).gt(limit)) {
+      const remaining = limit.gt(used)
+        ? limit.minus(used)
+        : new Prisma.Decimal(0);
+      throw new TransferDailyLimitExceeded({
+        limit: limit.toFixed(2),
+        used: used.toFixed(2),
+        remaining: remaining.toFixed(2),
+      });
+    }
   }
 }
