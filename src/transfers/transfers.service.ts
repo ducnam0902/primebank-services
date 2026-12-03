@@ -3,6 +3,7 @@ import { TransferDetailSelected, TransferSelected } from './transfers.select';
 import {
   AccountStatus,
   LedgerEntryType,
+  OtpPurpose,
   Prisma,
   TransferStatus,
 } from '@/generated/prisma/client';
@@ -34,8 +35,17 @@ import { OtpResendLimitReached } from '@/common/exceptions/otp/otp-resend-limit-
 import { isIdempotencyKeyConflict } from '@/common/utils/prisma-error.util';
 import { VerificationDto } from '@/auth/dto/verification-response.dto';
 import { buildOtpResponse, maskEmail } from '@/auth/otp/otp.util';
-import { toCreateTransferResponse } from './utils/transfers.mapper';
+import {
+  toConfirmTransferResponse,
+  toCreateTransferResponse,
+} from './utils/transfers.mapper';
 import { IdempotencyKeyReused } from '@/common/exceptions/account/idempotency-key-reused.exception';
+import { TransferExpired } from '@/common/exceptions/transfer/transfer-expired.exception';
+import { PENDING_TRANSFER_TTL_MINUTES } from './constants/transfer.constant';
+import { InvalidOrExpiredCode } from '@/common/exceptions/otp/invalid-or-expired-code.exception';
+import { OtpAttemptsExceeded } from '@/common/exceptions/otp/otp-attempts-exceeded.exception';
+import { ConfirmTransferDto } from './dto/confirm-transfer.dto';
+import { ConfirmTransferResponseDto } from './dto/confirm-transfer-response.dto';
 export interface ExecutedTransfer {
   transfer: TransferSelected;
   debitEntry: LedgerEntrySelected;
@@ -230,5 +240,102 @@ export class TransfersService {
       }
     }
     return toCreateTransferResponse(existing, verification);
+  }
+  private async failIfExpired(transfer: {
+    id: string;
+    createdAt: Date;
+  }): Promise<void> {
+    const expiresAt =
+      transfer.createdAt.getTime() + PENDING_TRANSFER_TTL_MINUTES * 60_000;
+    if (Date.now() < expiresAt) return;
+    await this.transferRepository.markFailed(transfer.id); // ngoài transaction
+    throw new TransferExpired();
+  }
+
+  private async toCompletedResponse(
+    transfer: TransferDetailSelected,
+  ): Promise<ConfirmTransferResponseDto> {
+    const balanceAfter = await this.transferRepository.findDebitBalanceAfter(
+      transfer.id,
+    );
+    if (!balanceAfter) {
+      throw new InternalServerErrorException(
+        'Completed transfer without debit entry',
+      );
+    }
+    return toConfirmTransferResponse(transfer, balanceAfter);
+  }
+
+  private async recoverConfirmFailure(
+    error: unknown,
+    userId: string,
+    transfer: TransferDetailSelected,
+  ): Promise<ConfirmTransferResponseDto> {
+    if (
+      error instanceof InvalidOrExpiredCode ||
+      error instanceof OtpAttemptsExceeded ||
+      error instanceof TransferNotPending
+    ) {
+      const latest = await this.transferRepository.findOwned(
+        userId,
+        transfer.id,
+      );
+      if (latest?.status === TransferStatus.COMPLETED) {
+        return this.toCompletedResponse(latest);
+      }
+      if (
+        !(error instanceof TransferNotPending) &&
+        (await this.otpService.isTransferOtpExhausted(transfer.id))
+      ) {
+        await this.transferRepository.markFailed(transfer.id);
+      }
+    } else if (
+      error instanceof InsufficientFunds ||
+      error instanceof AccountNotActive
+    ) {
+      await this.transferRepository.markFailed(transfer.id);
+    }
+    throw error;
+  }
+
+  async confirmTransfer(
+    user: AuthenticatedUser,
+    transferId: string,
+    dto: ConfirmTransferDto,
+  ): Promise<ConfirmTransferResponseDto> {
+    const transfer = await this.transferRepository.findOwned(
+      user.id,
+      transferId,
+    );
+    if (!transfer) throw new TransferNotFound();
+    if (transfer.status === TransferStatus.COMPLETED)
+      return this.toCompletedResponse(transfer);
+    if (transfer.status !== TransferStatus.PENDING)
+      throw new TransferNotPending();
+    await this.failIfExpired(transfer);
+
+    try {
+      const otp = await this.otpService.verifyOtp(
+        dto.verificationId,
+        OtpPurpose.TRANSFER_CONFIRMATION,
+        dto.code,
+        transfer.id,
+      );
+      const executed = await this.prisma.$transaction(async (tx) => {
+        if (!(await this.otpService.consume(otp.id, tx)))
+          throw new InvalidOrExpiredCode();
+        return this.executeTransfer(tx, transfer.id);
+      });
+      return toConfirmTransferResponse(
+        {
+          ...transfer,
+          status: executed.transfer.status,
+          updatedAt: executed.transfer.updatedAt,
+        },
+        executed.debitEntry.balanceAfter,
+      );
+    } catch (error: unknown) {
+      return this.recoverConfirmFailure(error, user.id, transfer);
+    }
   }
 }

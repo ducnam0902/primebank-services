@@ -1,4 +1,12 @@
-import { Body, Controller, ParseUUIDPipe, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -15,6 +23,8 @@ import { Role } from '@/generated/prisma/enums';
 import { CreateTransferResponseDto } from './dto/create-transfer-response.dto';
 import { CreateTransferDto } from './dto/create-transfer.dto';
 import { TransfersService } from './transfers.service';
+import { ConfirmTransferDto } from './dto/confirm-transfer.dto';
+import { ConfirmTransferResponseDto } from './dto/confirm-transfer-response.dto';
 
 @Controller('transfers')
 @Roles(Role.CUSTOMER)
@@ -39,5 +49,20 @@ export class TransfersController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<CreateTransferResponseDto> {
     return this.transfersService.createTransfer(user, dto, idempotencyKey);
+  }
+
+  @Post(':id/confirm')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Confirm a pending transfer with the OTP' })
+  @ApiBody({ type: ConfirmTransferDto })
+  @ApiBearerAuth('access-token')
+  @ApiSuccessResponse(ConfirmTransferResponseDto)
+  @Throttle({ default: { limit: 10, ttl: 900_000 } })
+  confirm(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: ConfirmTransferDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ConfirmTransferResponseDto> {
+    return this.transfersService.confirmTransfer(user, id, dto);
   }
 }
