@@ -43,6 +43,7 @@ export const ErrorCode = {
   TRANSFER_NOT_PENDING: 'TRANSFER_NOT_PENDING',
   SELF_TRANSFER_NOT_ALLOWED: 'SELF_TRANSFER_NOT_ALLOWED',
   TRANSFER_EXPIRED: 'TRANSFER_EXPIRED',
+  TRANSFER_OTP_LIMIT_REACHED: 'TRANSFER_OTP_LIMIT_REACHED',
 } as const;
 
 export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];

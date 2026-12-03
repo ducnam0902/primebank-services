@@ -25,6 +25,7 @@ import { CreateTransferDto } from './dto/create-transfer.dto';
 import { TransfersService } from './transfers.service';
 import { ConfirmTransferDto } from './dto/confirm-transfer.dto';
 import { ConfirmTransferResponseDto } from './dto/confirm-transfer-response.dto';
+import { VerificationDto } from '@/auth/dto/verification-response.dto';
 
 @Controller('transfers')
 @Roles(Role.CUSTOMER)
@@ -64,5 +65,20 @@ export class TransfersController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<ConfirmTransferResponseDto> {
     return this.transfersService.confirmTransfer(user, id, dto);
+  }
+
+  @Post(':id/resend-otp')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Resend the confirmation OTP of a pending transfer',
+  })
+  @ApiBearerAuth('access-token')
+  @ApiSuccessResponse(VerificationDto)
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
+  resendOtp(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<VerificationDto> {
+    return this.transfersService.resendTransferOtp(user, id);
   }
 }
