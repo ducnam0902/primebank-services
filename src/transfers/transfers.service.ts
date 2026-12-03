@@ -46,6 +46,9 @@ import { InvalidOrExpiredCode } from '@/common/exceptions/otp/invalid-or-expired
 import { OtpAttemptsExceeded } from '@/common/exceptions/otp/otp-attempts-exceeded.exception';
 import { ConfirmTransferDto } from './dto/confirm-transfer.dto';
 import { ConfirmTransferResponseDto } from './dto/confirm-transfer-response.dto';
+import { OtpResendTooSoon } from '@/common/exceptions/otp/otp-resend-too-soon.exception';
+import { TransferOtpLimitReached } from '@/common/exceptions/transfer/transfer-otp-limit-reached.exception';
+import { assertNever } from '@/common/utils/assert-never.util';
 export interface ExecutedTransfer {
   transfer: TransferSelected;
   debitEntry: LedgerEntrySelected;
@@ -337,5 +340,59 @@ export class TransfersService {
     } catch (error: unknown) {
       return this.recoverConfirmFailure(error, user.id, transfer);
     }
+  }
+
+  async resendTransferOtp(
+    user: AuthenticatedUser,
+    transferId: string,
+  ): Promise<VerificationDto> {
+    const transfer = await this.transferRepository.findOwned(
+      user.id,
+      transferId,
+    );
+    if (!transfer) throw new TransferNotFound();
+    if (transfer.status !== TransferStatus.PENDING)
+      throw new TransferNotPending();
+    await this.failIfExpired(transfer);
+
+    const result = await this.prisma.$transaction((tx) =>
+      this.otpService.issueTransferOtp(user.id, transfer.id, tx),
+    );
+    if (!result.issued) {
+      switch (result.reason) {
+        case 'COOLDOWN':
+          throw new OtpResendTooSoon(result.retryAfterSeconds);
+        case 'HOURLY_LIMIT':
+          throw new OtpResendLimitReached(result.retryAfterSeconds);
+        case 'TRANSFER_LIMIT':
+          throw new TransferOtpLimitReached();
+        default:
+          return assertNever(result);
+      }
+    }
+
+    try {
+      await this.emailService.sendTransferCode({
+        email: user.email,
+        code: result.code,
+        verificationId: result.otp.id,
+        expiresInMinutes: Math.ceil(this.otpCfg.otpTtlSeconds / 60),
+        referenceNumber: transfer.referenceNumber,
+        amount: transfer.amount.toFixed(2),
+        toAccountNumber: transfer.toAccount.accountNumber,
+      });
+    } catch (error: unknown) {
+      this.logger.error('Resend transfer OTP email failed', {
+        transferId: transfer.id,
+        verificationId: result.otp.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    return buildOtpResponse(
+      result.otp,
+      user.email,
+      this.otpCfg.otpResendCooldownSeconds,
+    );
   }
 }
