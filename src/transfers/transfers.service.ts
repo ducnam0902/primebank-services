@@ -38,6 +38,8 @@ import { buildOtpResponse, maskEmail } from '@/auth/otp/otp.util';
 import {
   toConfirmTransferResponse,
   toCreateTransferResponse,
+  toTransferDetail,
+  toTransferListItem,
 } from './utils/transfers.mapper';
 import { IdempotencyKeyReused } from '@/common/exceptions/account/idempotency-key-reused.exception';
 import { TransferExpired } from '@/common/exceptions/transfer/transfer-expired.exception';
@@ -49,6 +51,17 @@ import { ConfirmTransferResponseDto } from './dto/confirm-transfer-response.dto'
 import { OtpResendTooSoon } from '@/common/exceptions/otp/otp-resend-too-soon.exception';
 import { TransferOtpLimitReached } from '@/common/exceptions/transfer/transfer-otp-limit-reached.exception';
 import { assertNever } from '@/common/utils/assert-never.util';
+import {
+  TransferDetailDto,
+  TransferListItemDto,
+} from './dto/transfer-view.dto';
+import {
+  buildPaginatedResult,
+  getPrismaPagination,
+} from '@/common/utils/pagination.util';
+import { ListTransfersQueryDto } from './dto/list-transfers-query.dto';
+import { PaginatedResult } from '@/common/interfaces/paginated-result.interface';
+import { resolveDateRange } from '@/accounts/utils/statement-period.util';
 export interface ExecutedTransfer {
   transfer: TransferSelected;
   debitEntry: LedgerEntrySelected;
@@ -394,5 +407,61 @@ export class TransfersService {
       user.email,
       this.otpCfg.otpResendCooldownSeconds,
     );
+  }
+
+  private async ownAccountIds(userId: string): Promise<string[]> {
+    return (await this.accountRepository.findManyByUserId(userId)).map(
+      (a) => a.id,
+    );
+  }
+
+  async listTransfers(
+    user: AuthenticatedUser,
+    query: ListTransfersQueryDto,
+  ): Promise<PaginatedResult<TransferListItemDto>> {
+    const range = resolveDateRange(query.from, query.to);
+    const ids = await this.ownAccountIds(user.id);
+    const now = new Date();
+    const { items, total } = await this.transferRepository.findPageForAccounts(
+      ids,
+      {
+        direction: query.direction,
+        status: query.status,
+        createdFrom: range.start,
+        createdBefore: range.endExclusive,
+      },
+      getPrismaPagination(query),
+      now,
+    );
+    const own = new Set(ids);
+    return buildPaginatedResult(
+      items.map((i) => toTransferListItem(i, own, now)),
+      query,
+      total,
+    );
+  }
+
+  async getTransfer(
+    user: AuthenticatedUser,
+    transferId: string,
+  ): Promise<TransferDetailDto> {
+    const ids = await this.ownAccountIds(user.id);
+    const transfer = await this.transferRepository.findVisibleById(
+      ids,
+      transferId,
+    );
+    if (!transfer) throw new TransferNotFound();
+    const own = new Set(ids);
+    const ownAccountId = own.has(transfer.fromAccountId)
+      ? transfer.fromAccountId
+      : transfer.toAccountId;
+    const balanceAfter =
+      transfer.status === TransferStatus.COMPLETED
+        ? await this.transferRepository.findBalanceAfter(
+            transfer.id,
+            ownAccountId,
+          )
+        : null;
+    return toTransferDetail(transfer, own, balanceAfter, new Date());
   }
 }

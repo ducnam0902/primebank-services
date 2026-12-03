@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -26,6 +28,12 @@ import { TransfersService } from './transfers.service';
 import { ConfirmTransferDto } from './dto/confirm-transfer.dto';
 import { ConfirmTransferResponseDto } from './dto/confirm-transfer-response.dto';
 import { VerificationDto } from '@/auth/dto/verification-response.dto';
+import {
+  TransferDetailDto,
+  TransferListItemDto,
+} from './dto/transfer-view.dto';
+import { PaginatedResult } from '@/common/interfaces/paginated-result.interface';
+import { ListTransfersQueryDto } from './dto/list-transfers-query.dto';
 
 @Controller('transfers')
 @Roles(Role.CUSTOMER)
@@ -80,5 +88,27 @@ export class TransfersController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<VerificationDto> {
     return this.transfersService.resendTransferOtp(user, id);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'List my sent and received transfers' })
+  @ApiBearerAuth('access-token')
+  @ApiSuccessResponse(TransferListItemDto, true)
+  list(
+    @Query() query: ListTransfersQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<PaginatedResult<TransferListItemDto>> {
+    return this.transfersService.listTransfers(user, query);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get a transfer I sent or received' })
+  @ApiBearerAuth('access-token')
+  @ApiSuccessResponse(TransferDetailDto)
+  detail(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<TransferDetailDto> {
+    return this.transfersService.getTransfer(user, id);
   }
 }
