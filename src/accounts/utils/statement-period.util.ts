@@ -49,3 +49,20 @@ export function resolveStatementPeriod(
 
   return { from, to, start, endExclusive };
 }
+
+export interface DateRange {
+  start?: Date;
+  endExclusive?: Date;
+}
+
+export function resolveDateRange(
+  fromInput: string | undefined,
+  toInput: string | undefined,
+): DateRange {
+  const start = fromInput ? startOfVnDay(fromInput) : undefined;
+  const endExclusive = toInput ? addDays(startOfVnDay(toInput), 1) : undefined;
+  if (start && endExclusive && start >= endExclusive) {
+    throw new InvalidStatementPeriod();
+  }
+  return { start, endExclusive };
+}

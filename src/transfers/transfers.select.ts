@@ -35,3 +35,16 @@ export const TRANSFER_DETAIL_SELECT = {
 export type TransferDetailSelected = Prisma.TransferGetPayload<{
   select: typeof TRANSFER_DETAIL_SELECT;
 }>;
+
+export const TRANSFER_VIEW_SELECT = {
+  ...TRANSFER_SELECT,
+  fromAccount: {
+    select: { accountNumber: true, customer: { select: { fullName: true } } },
+  },
+  toAccount: {
+    select: { accountNumber: true, customer: { select: { fullName: true } } },
+  },
+} satisfies Prisma.TransferSelect;
+export type TransferViewSelected = Prisma.TransferGetPayload<{
+  select: typeof TRANSFER_VIEW_SELECT;
+}>;

@@ -1,5 +1,4 @@
 import { PageParams } from '@/accounts/dto/statement-query.dto';
-import { PaginationQueryDto } from '../dto/pagination-query.dto';
 import {
   PaginatedResult,
   PaginationMeta,
@@ -33,7 +32,7 @@ export function buildPaginationMeta(
 
 export function buildPaginatedResult<T>(
   data: T[],
-  query: PaginationQueryDto,
+  query: PageParams,
   total: number,
 ): PaginatedResult<T> {
   return { data, meta: buildPaginationMeta(query, total) };
