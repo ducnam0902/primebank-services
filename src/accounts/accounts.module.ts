@@ -13,6 +13,6 @@ import { LedgerService } from './ledger.service';
     LedgerRepository,
     LedgerService,
   ],
-  exports: [AccountsService, LedgerService],
+  exports: [AccountsService, LedgerService, AccountRepository],
 })
 export class AccountsModule {}

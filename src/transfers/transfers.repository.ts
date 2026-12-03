@@ -1,7 +1,11 @@
 import { PrismaService } from '@/database/prisma.service';
 import { Prisma, TransferStatus } from '@/generated/prisma/client';
 import { Injectable } from '@nestjs/common';
-import { TRANSFER_SELECT } from './transfers.select';
+import {
+  TRANSFER_DETAIL_SELECT,
+  TRANSFER_SELECT,
+  TransferDetailSelected,
+} from './transfers.select';
 
 @Injectable()
 export class TransferRepository {
@@ -35,5 +39,25 @@ export class TransferRepository {
 
   async exists(tx: Prisma.TransactionClient, id: string): Promise<boolean> {
     return (await tx.transfer.count({ where: { id } })) > 0;
+  }
+
+  async nextReferenceSequence(tx: Prisma.TransactionClient): Promise<string> {
+    const [row] = await tx.$queryRaw<{ value: string }[]>`
+    SELECT nextval('transfer_reference_seq')::text AS value`;
+    return row.value;
+  }
+
+  create(
+    tx: Prisma.TransactionClient,
+    data: Prisma.TransferUncheckedCreateInput,
+  ): Promise<TransferDetailSelected> {
+    return tx.transfer.create({ data, select: TRANSFER_DETAIL_SELECT });
+  }
+
+  findByIdempotencyKey(key: string): Promise<TransferDetailSelected | null> {
+    return this.prisma.transfer.findUnique({
+      where: { idempotencyKey: key },
+      select: TRANSFER_DETAIL_SELECT,
+    });
   }
 }

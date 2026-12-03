@@ -15,6 +15,12 @@ interface SendVerificationCodeParams {
   expiresInMinutes: number;
 }
 
+interface SendTransferCodeParams extends SendVerificationCodeParams {
+  referenceNumber: string;
+  amount: string;
+  toAccountNumber: string;
+}
+
 @Injectable()
 export class EmailService {
   private readonly resend: Resend;
@@ -148,6 +154,43 @@ export class EmailService {
     if (error) {
       throw new ServiceUnavailableException(
         'Unable to send verification email',
+      );
+    }
+  }
+
+  async sendTransferCode({
+    email,
+    code,
+    verificationId,
+    expiresInMinutes,
+    referenceNumber,
+    amount,
+    toAccountNumber,
+  }: SendTransferCodeParams): Promise<void> {
+    if (this.driver === 'log') {
+      this.logger.log(
+        `[MAIL] to=${email} | [VERIFICATION] id=${verificationId} | [CODE] id=${code}\n`,
+      );
+      return;
+    }
+    const { error } = await this.resend.emails.send(
+      {
+        from: this.from,
+        to: [email],
+        subject: 'Confirm your PrimeBank transfer',
+        text: [
+          `Confirm transfer ${referenceNumber}: ${amount} VND to account ${toAccountNumber}.`,
+          `Your PrimeBank confirmation code is: ${code}`,
+          `This code expires in ${expiresInMinutes} minutes.`,
+          'Do not share this code with anyone.',
+          'If you did not request this transfer, ignore this email.',
+        ].join('\n'),
+      },
+      { idempotencyKey: `transfer-otp/${verificationId}` },
+    );
+    if (error) {
+      throw new ServiceUnavailableException(
+        'Unable to send transfer confirmation email',
       );
     }
   }
