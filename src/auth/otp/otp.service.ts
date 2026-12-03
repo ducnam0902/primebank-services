@@ -285,4 +285,11 @@ export class OtpServices {
     });
     return { issued: true, otp, code };
   }
+
+  async findLatestTransferOtp(transferId: string): Promise<Otp | null> {
+    return this.prisma.otp.findFirst({
+      where: { transferId, purpose: OtpPurpose.TRANSFER_CONFIRMATION },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
 }

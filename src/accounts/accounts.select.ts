@@ -43,3 +43,14 @@ export const ACCOUNT_FOR_DEPOSIT = {
 export type AccountForDeposit = Prisma.AccountGetPayload<{
   select: typeof ACCOUNT_FOR_DEPOSIT;
 }>;
+
+export const ACCOUNT_FOR_TRANSFER = {
+  id: true,
+  accountNumber: true,
+  status: true,
+  customer: { select: { fullName: true } },
+} satisfies Prisma.AccountSelect;
+
+export type AccountForTransfer = Prisma.AccountGetPayload<{
+  select: typeof ACCOUNT_FOR_TRANSFER;
+}>;

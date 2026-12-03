@@ -1,0 +1,2 @@
+export const MIN_TRANSFER_AMOUNT = 1_000;
+export const MAX_TRANSFER_AMOUNT = 500_000_000;

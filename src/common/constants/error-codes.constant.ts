@@ -41,6 +41,7 @@ export const ErrorCode = {
   // Transfer
   TRANSFER_NOT_FOUND: 'TRANSFER_NOT_FOUND',
   TRANSFER_NOT_PENDING: 'TRANSFER_NOT_PENDING',
+  SELF_TRANSFER_NOT_ALLOWED: 'SELF_TRANSFER_NOT_ALLOWED',
 } as const;
 
 export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];
